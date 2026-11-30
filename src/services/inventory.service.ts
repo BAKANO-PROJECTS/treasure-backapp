@@ -201,30 +201,24 @@ export async function swapIngredients(applied: IAppliedIngredient[], swaps: unkn
   return { applied: next, surcharge: liquor ? LIQUOR_SWAP_SURCHARGE : 0, note: ` (con ${names.join(", ")})` };
 }
 
+/** Recargo del doble (pedido del bar, 29-nov-2026): igual que cambiar el licor. */
+export const DOUBLE_SURCHARGE = 3;
+
 /**
  * Trago o cóctel doble (pedido del bar, 29-nov-2026): «Gin Tonic doble». Se sirve otra
- * medida del licor principal (el primero de la receta, ya cambiado si hubo cambio) y se
- * cobra lo que vale ese licor como trago.
+ * medida del licor principal (el primero de la receta, ya cambiado si hubo cambio) y
+ * suma $3 fijos.
  */
 export async function doubleLiquor(applied: IAppliedIngredient[]) {
   const liquors = await Product.find({
     _id: { $in: applied.map((a) => a.product) },
     category: "licor",
-  }).select("name");
+  }).select("_id");
   const index = applied.findIndex((a) => liquors.some((l) => l._id.equals(a.product)));
   if (index < 0) throw badRequest("Esta bebida no lleva licor para servirla doble");
-  const main = applied[index]!;
-  const shot = await Product.findOne({
-    active: true,
-    kind: "receta",
-    category: "licor",
-    "recipe.0.product": main.product,
-    "recipe.1": { $exists: false },
-  }).select("price");
-  if (!shot) throw badRequest(`${main.name} no tiene precio de trago en la carta para cobrar el doble`);
   const next = [...applied];
-  next[index] = { ...main, qty: main.qty * 2 };
-  return { applied: next, surcharge: shot.price };
+  next[index] = { ...next[index]!, qty: next[index]!.qty * 2 };
+  return { applied: next, surcharge: DOUBLE_SURCHARGE };
 }
 
 /** Gaseosas, aguas y jugos que se sirven como acompañante de un trago o cóctel. */
