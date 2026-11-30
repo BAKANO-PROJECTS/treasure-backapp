@@ -12,6 +12,7 @@ import {
   moveStock,
   onboardAvailability,
   swapIngredients,
+  doubleLiquor,
   addMixers,
 } from "../services/inventory.service";
 import { accountScope, chargesChanged } from "../services/account.service";
@@ -144,7 +145,7 @@ async function cabinSummary(cruiseId: Types.ObjectId | string, cabinNumber: numb
 
 export async function createConsumption(req: Request, res: Response, next: NextFunction) {
   try {
-    const { cruiseId, cabinNumber, productId, qty, courtesy, courtesyReason, courtesyKind, idempotencyKey, clientAt, swaps, mixers, customPrice, priceReason, consumerId } =
+    const { cruiseId, cabinNumber, productId, qty, courtesy, courtesyReason, courtesyKind, idempotencyKey, clientAt, swaps, mixers, double, customPrice, priceReason, consumerId } =
       req.body as {
         cruiseId?: string;
         cabinNumber?: number;
@@ -159,6 +160,8 @@ export async function createConsumption(req: Request, res: Response, next: NextF
         swaps?: unknown;
         /** Trago o cóctel con acompañante (gaseosa, agua o jugo): ids que también se descuentan. */
         mixers?: unknown;
+        /** Trago o cóctel doble: otra medida del licor principal, se cobra su trago. */
+        double?: unknown;
         /** Wetsuit con otro valor por persona (IVA incluido), pedido del cliente 13-nov-2026. */
         customPrice?: unknown;
         /** Motivo del otro valor (obligatorio; solo Gerencia, 24-nov-2026). */
@@ -225,11 +228,16 @@ export async function createConsumption(req: Request, res: Response, next: NextF
     if (hasMixers && !(product.kind === "receta" && ["licor", "coctel"].includes(product.category))) {
       throw badRequest("Solo los tragos y cócteles llevan acompañante");
     }
+    const isDouble = double === true;
+    if (isDouble && !(product.kind === "receta" && ["licor", "coctel"].includes(product.category))) {
+      throw badRequest("Solo los tragos y cócteles se sirven dobles");
+    }
     const swapped = await swapIngredients(await appliedFor(product), swaps);
-    const { surcharge } = swapped;
-    const mixed = await addMixers(swapped.applied, mixers);
+    const doubled = isDouble ? await doubleLiquor(swapped.applied) : { applied: swapped.applied, surcharge: 0 };
+    const surcharge = swapped.surcharge + doubled.surcharge;
+    const mixed = await addMixers(doubled.applied, mixers);
     const applied = mixed.applied;
-    const itemName = product.name + swapped.note + mixed.note;
+    const itemName = product.name + (isDouble ? " doble" : "") + swapped.note + mixed.note;
     const unitPrice = hasCustomPrice ? round2(customPrice as number) : round2(product.price + surcharge);
     const cost = costOf(applied);
     const late = cruise.status === "cerrado";

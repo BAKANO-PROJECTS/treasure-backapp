@@ -175,6 +175,18 @@ async function main() {
   const undo = await api("bar", "POST", `/consumptions/${liquor.data.order._id}/undo`, { reason: "error" });
   check("Retirar devuelve el licor cambiado", undo.status === 200 && (await stock(rum._id)) === 10_000 - 60, await stock(rum._id));
 
+  // ---- 3. Doble (29-nov-2026): otra medida del licor principal, se cobra su trago
+  const shot = (await Product.findOne({ kind: "receta", category: "licor", "recipe.0.product": rum._id }))!;
+  const rumBefore = await stock(rum._id);
+  const dbl = await consume("c-6", { double: true, swaps: [{ from: bacardi._id, to: rum._id }] });
+  check("Doble con cambio: cóctel + $3 + el trago", dbl.status === 201 && dbl.data.order.total === Math.round((cuba.price + 3 + shot.price) * 100) / 100, dbl.data.order?.total ?? dbl.data.message);
+  check("…nombre dice doble", dbl.data.order?.items?.[0]?.name?.startsWith("Cuba Libre doble (con "), dbl.data.order?.items?.[0]?.name);
+  check("…descuenta dos medidas", (await stock(rum._id)) === rumBefore - 120, await stock(rum._id));
+  const dblMix = await api("bar", "POST", "/consumptions", { cruiseId, cabinNumber: 2, productId: shot._id, idempotencyKey: "c-7", double: true, mixers: [coke._id] });
+  check("Trago doble con acompañante: dos tragos", dblMix.status === 201 && dblMix.data.order.total === shot.price * 2, dblMix.data.order?.total ?? dblMix.data.message);
+  const dblSoda = await api("bar", "POST", "/consumptions", { cruiseId, cabinNumber: 2, productId: coke._id, idempotencyKey: "c-8", double: true });
+  check("Una gaseosa no es doble", dblSoda.status === 400, dblSoda.data.message);
+
   server.close();
   await mongoose.disconnect();
   await repl.stop();
