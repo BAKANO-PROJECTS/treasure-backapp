@@ -168,6 +168,9 @@ async function main() {
   check("…descuenta el licor servido", (await stock(rum._id)) === 10_000 - 60 && (await stock(bacardi._id)) === 10_000 - 120, [await stock(rum._id), await stock(bacardi._id)]);
   const both = await consume("c-3", { swaps: [{ from: bacardi._id, to: rum._id }, { from: coke._id, to: zero._id }] });
   check("Licor y gaseosa: un solo recargo", both.data.order?.total === cuba.price + 3, both.data.order?.total ?? both.data.message);
+  const water = (await Product.findOne({ category: "agua", kind: "fisico", stockUnit: "ml" }))!;
+  const toWater = await consume("c-9", { swaps: [{ from: coke._id, to: water._id }] });
+  check("Gaseosa por agua con gas: sin recargo", toWater.status === 201 && toWater.data.order.total === cuba.price, toWater.data.order?.total ?? toWater.data.message);
   const cross = await consume("c-4", { swaps: [{ from: coke._id, to: rum._id }] });
   check("No se cambia gaseosa por licor", cross.status === 400, cross.data.message);
   const notCocktail = await api("bar", "POST", "/consumptions", { cruiseId, cabinNumber: 2, productId: coke._id, idempotencyKey: "c-5", swaps: [{ from: coke._id, to: zero._id }] });

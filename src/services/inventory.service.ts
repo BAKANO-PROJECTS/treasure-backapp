@@ -160,6 +160,8 @@ export async function appliedFor(
 /** Recargo por cambiar el licor de un cóctel (pedido del cliente, 9-nov-2026). */
 export const LIQUOR_SWAP_SURCHARGE = 3;
 const SWAPPABLE = ["licor", "gaseosa"];
+/** Gaseosa y agua se cambian entre sí: «Gin Tonic con Güitig» (pedido del bar, 2-dic-2026). */
+const familyOf = (category: string) => (category === "agua" ? "gaseosa" : category);
 
 /**
  * Cóctel con cambio (9-nov-2026): «Cuba Libre con Coca-Cola Zero» o «con
@@ -188,8 +190,8 @@ export async function swapIngredients(applied: IAppliedIngredient[], swaps: unkn
       !to ||
       !to.active ||
       to.kind !== "fisico" ||
-      !SWAPPABLE.includes(from.category) ||
-      to.category !== from.category ||
+      !SWAPPABLE.includes(familyOf(from.category)) ||
+      familyOf(to.category) !== familyOf(from.category) ||
       to.stockUnit !== from.stockUnit
     ) {
       throw badRequest(`${from.name} no se puede cambiar por ese producto`);
