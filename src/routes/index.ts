@@ -23,6 +23,7 @@ import * as barStock from "../controllers/barStock.controller";
 import * as agency from "../controllers/agency.controller";
 import * as weeklyOrders from "../controllers/weeklyOrder.controller";
 import * as shipStops from "../controllers/shipStop.controller";
+import * as signatures from "../controllers/signature.controller";
 import { ismRoutes } from "./ism.routes";
 
 /**
@@ -155,6 +156,9 @@ export default function routerApi(app: Application) {
   router.get("/accounts/:cruiseId", requireAuth, BAR, accounts.cruiseAccounts);
   router.get("/accounts/:cruiseId/agency-courtesies", requireAuth, DIRECTOR, accounts.agencyCourtesies);
   router.get("/accounts/:cruiseId/:cabinNumber", requireAuth, BAR, orders.cabinAccount);
+  // Firma del pasajero sobre sus consumos (4-dic-2026).
+  router.get("/signatures/:cruiseId/:cabinNumber", requireAuth, BAR, signatures.cabinSignatures);
+  router.post("/signatures/:cruiseId/:cabinNumber", requireAuth, BAR, signatures.signCabin);
   router.post("/accounts/:cruiseId/:cabinNumber/submit", requireAuth, BAR, accounts.submitForReview);
   router.post("/accounts/:cruiseId/:cabinNumber/approve", requireAuth, DIRECTOR, accounts.approveAccount);
   router.post("/accounts/:cruiseId/:cabinNumber/return", requireAuth, DIRECTOR, accounts.returnAccount);
@@ -279,6 +283,7 @@ export default function routerApi(app: Application) {
 
   // Comisiones del bartender: se acumulan por crucero y se pagan juntas (solo Gerencia).
   router.get("/commissions", requireAuth, OWNER, commissions.listCommissions);
+  router.get("/commissions/mine", requireAuth, BAR, commissions.myCommissions);
   router.post("/commissions/payments", requireAuth, OWNER, commissions.createCommissionPayment);
   router.post("/commissions/payments/:id/void", requireAuth, OWNER, commissions.voidCommissionPayment);
 

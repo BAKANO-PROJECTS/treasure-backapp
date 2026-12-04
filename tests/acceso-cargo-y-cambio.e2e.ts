@@ -190,6 +190,27 @@ async function main() {
   const dblSoda = await api("bar", "POST", "/consumptions", { cruiseId, cabinNumber: 2, productId: coke._id, idempotencyKey: "c-8", double: true });
   check("Una gaseosa no es doble", dblSoda.status === 400, dblSoda.data.message);
 
+  // ---- 4. Firma del pasajero (4-dic-2026): firma lo que vio, lo nuevo queda para la próxima
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const sig0 = await api("bar", "GET", `/signatures/${cruiseId}/2`);
+  const seen = sig0.data.pending.items.map((i: { order: string }) => i.order);
+  check("Por firmar: los consumos vivos (sin el retirado)", seen.length === 6 && !seen.includes(liquor.data.order._id), seen.length);
+  await consume("c-10", {});
+  const noName = await api("bar", "POST", `/signatures/${cruiseId}/2`, { signerName: " ", image: png, orderIds: seen });
+  check("Firma sin nombre: no", noName.status === 400, noName.data.message);
+  const signed = await api("bar", "POST", `/signatures/${cruiseId}/2`, { signerName: "Ana", image: png, orderIds: seen });
+  check("Firma guardada", signed.status === 201, signed.data.message);
+  const sig1 = await api("bar", "GET", `/signatures/${cruiseId}/2`);
+  check("…queda por firmar solo lo registrado después", sig1.data.pending.items.length === 1 && sig1.data.signatures[0]?.items.length === 6, sig1.data.pending.items.length);
+  const again = await api("bar", "POST", `/signatures/${cruiseId}/2`, { signerName: "Ana", image: png, orderIds: seen });
+  check("No se firma dos veces lo mismo", again.status === 400, again.data.message);
+
+  // ---- 5. El bartender ve su crucero y su 10 % (4-dic-2026)
+  const mine = await api("bar", "GET", "/commissions/mine");
+  const cur = mine.data.cruises?.[0];
+  check("Bartender ve el crucero en curso", mine.status === 200 && cur?.state === "en_curso" && cur.salesAll > 0, mine.data);
+  check("…con el 10 % ÷ 1,21 de lo vendido", Math.abs(cur?.commission - Math.round((cur?.salesAll * 0.1 / 1.21) * 100) / 100) < 0.011, cur);
+
   server.close();
   await mongoose.disconnect();
   await repl.stop();

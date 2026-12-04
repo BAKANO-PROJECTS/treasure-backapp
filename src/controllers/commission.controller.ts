@@ -18,6 +18,39 @@ export async function listCommissions(_req: Request, res: Response, next: NextFu
   }
 }
 
+/**
+ * Lo que ve el bartender de su comisión (pedido de Gerencia, 4-dic-2026: "el
+ * barman quiere ver su venta del crucero para saber sobre su 10 %"). Solo
+ * lectura: el crucero en curso y sus últimos cruceros.
+ */
+export async function myCommissions(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { cruises, rate } = await commissionSummary();
+    const mine = cruises
+      .filter((c) => c.state === "en_curso" || c.bartenderId === req.auth!.sub)
+      .slice(0, 6)
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        routeFrom: c.routeFrom,
+        routeTo: c.routeTo,
+        startDate: c.startDate,
+        endDate: c.endDate,
+        bartenderName: c.bartenderName,
+        salesAll: c.salesAll,
+        sales: c.sales,
+        divisor: c.divisor,
+        commission: c.state === "en_curso" ? c.projected : c.commission,
+        paid: c.paid,
+        pending: c.pending,
+        state: c.state,
+      }));
+    res.json({ rate, cruises: mine });
+  } catch (err) {
+    next(err);
+  }
+}
+
 /** Registra el pago de los cruceros elegidos de un bartender. */
 export async function createCommissionPayment(req: Request, res: Response, next: NextFunction) {
   try {

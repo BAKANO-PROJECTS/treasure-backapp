@@ -157,6 +157,8 @@ interface Sale {
   costComplete: boolean;
   by: string;
   paid: boolean;
+  /** Cobro del pedido ("" = sin cobrar). */
+  payment: string;
   unitPrice: number;
 }
 
@@ -189,6 +191,7 @@ async function loadSales(filter: Record<string, unknown>, products: Map<string, 
         costComplete: Boolean(i.costComplete) || !i.applied?.length,
         by: o.createdBy?.toString() ?? "",
         paid: Boolean(o.payment && livePaymentIds.has(o.payment.toString())),
+        payment: o.payment?.toString() ?? "",
         unitPrice: i.unitPrice,
       });
     }
@@ -226,7 +229,7 @@ export async function barSummary(kind: unknown, value: unknown) {
   const label = (id: string) => cruiseById.get(id)?.code || cruiseById.get(id)?.name || "";
 
   const livePayments = await Payment.find({ status: "vigente" })
-    .select("cruise cabinNumber cabins total method line invoiceStatus invoiceEmail billing createdAt deposit settled")
+    .select("cruise cabinNumber cabins total method line invoiceStatus invoiceNumber invoiceSriStatus invoiceEmail billing createdAt deposit settled settledBy group")
     .lean();
   const liveIds = new Set(livePayments.map((p) => p._id.toString()));
 
@@ -367,6 +370,50 @@ export async function barSummary(kind: unknown, value: unknown) {
       tone: noInvoice.length || offRate ? "rojo" : overCabins.length || unpaid ? "amarillo" : rented ? "verde" : "gris",
     };
   });
+  // Detalle por cabina para la pestaña Wetsuits (pedido de Gerencia, 4-dic-2026): quién, cuánto y su factura.
+  const paymentById = new Map(livePayments.map((p) => [p._id.toString(), p]));
+  // La factura va en la cabeza del cobro; un pago parcial la lleva en el que liquidó la cuenta.
+  const invoiceOf = (id: string) => {
+    let p = paymentById.get(id);
+    if (p?.group) p = paymentById.get(p.group.toString()) ?? p;
+    if (p?.invoiceStatus === "parcial" && p.settledBy) {
+      p = paymentById.get(p.settledBy.toString()) ?? p;
+      if (p.group) p = paymentById.get(p.group.toString()) ?? p;
+    }
+    return p;
+  };
+  const wetDetail = new Map<string, { cruise: string; code: string; cabin: number; rented: number; amount: number; payer: string; payment: string }>();
+  // Mismas ventas que el ingreso de arriba (por fecha en año y mes; todo el crucero en crucero).
+  for (const s of sales.filter((x) => x.line === "wetsuit")) {
+    const payer = s.courtesy ? (s.courtesyKind === "agencia" ? "Agencia" : "Cortesía") : "Cabina";
+    const key = `${s.cruise}|${s.cabin}|${payer}|${s.payment}`;
+    const row = wetDetail.get(key) ?? { cruise: s.cruise, code: label(s.cruise), cabin: s.cabin, rented: 0, amount: 0, payer, payment: s.payment };
+    row.rented += s.units;
+    if (!s.courtesy) row.amount = round2(row.amount + s.amount);
+    wetDetail.set(key, row);
+  }
+  const startOf = (id: string) => new Date(cruiseById.get(id)?.startDate ?? 0).getTime();
+  const wetCabins = [...wetDetail.values()]
+    .sort((a, b) => startOf(a.cruise) - startOf(b.cruise) || a.cabin - b.cabin)
+    .map((r) => {
+      const p = r.payment ? paymentById.get(r.payment) : undefined;
+      const inv = r.payment ? invoiceOf(r.payment) : undefined;
+      return {
+        cruise: r.cruise,
+        code: r.code,
+        cabin: r.cabin,
+        rented: r.rented,
+        amount: r.amount,
+        payer: r.payer,
+        method: p?.method ?? "",
+        billedTo: inv?.billing?.name ?? "",
+        invoiceNumber: inv?.invoiceNumber ?? "",
+        invoiceStatus: r.payer !== "Cabina" ? "" : (inv?.invoiceStatus ?? ""),
+        sriStatus: inv?.invoiceSriStatus ?? "",
+        state: r.payer === "Agencia" ? "Factura a la agencia" : r.payer === "Cortesía" ? "Sin cobro" : !p ? "Por cobrar" : inv?.invoiceNumber ? "Facturado" : "Cobrado, sin factura",
+        tone: r.payer !== "Cabina" ? "gris" : !p ? "amarillo" : inv?.invoiceNumber ? "verde" : "rojo",
+      };
+    });
   const rentedTotal = sales.filter((s) => s.line === "wetsuit").reduce((t, s) => t + s.units, 0);
   const paidRented = sales.filter((s) => s.line === "wetsuit" && !s.courtesy).reduce((t, s) => t + s.units, 0);
   const scopePax = scopeCruises.reduce((t, c) => t + paxOf(c), 0);
@@ -688,6 +735,7 @@ export async function barSummary(kind: unknown, value: unknown) {
       rates: { ab: goals.wetsuitAB, c: goals.wetsuitC },
       noInvoice: wetNoInvoice,
       rows: wetRows,
+      cabins: wetCabins,
     },
     commissions: {
       rate: commission.rate,
