@@ -283,7 +283,8 @@ export default function routerApi(app: Application) {
 
   // Comisiones del bartender: se acumulan por crucero y se pagan juntas (solo Gerencia).
   router.get("/commissions", requireAuth, OWNER, commissions.listCommissions);
-  router.get("/commissions/mine", requireAuth, BAR, commissions.myCommissions);
+  router.post("/commissions/mine", requireAuth, BAR, commissions.myCommissions);
+  router.put("/commissions/key", requireAuth, OWNER, commissions.setCommissionKey);
   router.post("/commissions/payments", requireAuth, OWNER, commissions.createCommissionPayment);
   router.post("/commissions/payments/:id/void", requireAuth, OWNER, commissions.voidCommissionPayment);
 

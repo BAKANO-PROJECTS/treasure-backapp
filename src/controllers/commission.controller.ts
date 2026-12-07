@@ -1,8 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { Types } from "mongoose";
+import bcrypt from "bcryptjs";
+import { AppSetting } from "../models/appSetting.model";
 import { CommissionPayment } from "../models/commissionPayment.model";
 import { commissionSummary } from "../services/commission.service";
-import { badRequest, conflict, notFound } from "../errors/httpError";
+import { badRequest, conflict, forbidden, notFound } from "../errors/httpError";
 import { commercialDateKey, parseRangeEdge } from "../utils/dates";
 import { round2 } from "../utils/units";
 
@@ -25,6 +27,11 @@ export async function listCommissions(_req: Request, res: Response, next: NextFu
  */
 export async function myCommissions(req: Request, res: Response, next: NextFunction) {
   try {
+    // Gerencia da la clave cuando quiere que la vean (pedido de Gerencia, 7-dic-2026).
+    const setting = await AppSetting.findOne({ key: "commissionKey" }).lean();
+    const hash = setting?.value?.hash as string | undefined;
+    if (!hash) throw forbidden("Gerencia todavía no ha dado la clave para ver el 10 %");
+    if (!(await bcrypt.compare(String(req.body?.key ?? ""), hash))) throw forbidden("Clave incorrecta");
     const { cruises, rate } = await commissionSummary();
     const mine = cruises
       .filter((c) => c.state === "en_curso" || c.bartenderId === req.auth!.sub)
@@ -46,6 +53,22 @@ export async function myCommissions(req: Request, res: Response, next: NextFunct
         state: c.state,
       }));
     res.json({ rate, cruises: mine });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** Gerencia pone o cambia la clave con la que el bartender ve su 10 %. */
+export async function setCommissionKey(req: Request, res: Response, next: NextFunction) {
+  try {
+    const key = String(req.body?.key ?? "").trim();
+    if (key.length < 4) throw badRequest("La clave debe tener al menos 4 caracteres");
+    await AppSetting.updateOne(
+      { key: "commissionKey" },
+      { $set: { value: { hash: await bcrypt.hash(key, 10) }, updatedByName: req.auth!.name } },
+      { upsert: true },
+    );
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

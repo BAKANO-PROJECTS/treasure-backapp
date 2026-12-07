@@ -206,7 +206,15 @@ async function main() {
   check("No se firma dos veces lo mismo", again.status === 400, again.data.message);
 
   // ---- 5. El bartender ve su crucero y su 10 % (4-dic-2026)
-  const mine = await api("bar", "GET", "/commissions/mine");
+  const noKey = await api("bar", "POST", "/commissions/mine", { key: "" });
+  check("Sin clave de Gerencia no se ve el 10 %", noKey.status === 403, noKey.data);
+  const barSets = await api("bar", "PUT", "/commissions/key", { key: "2580" });
+  check("El bartender no puede poner la clave", barSets.status === 403, barSets.status);
+  const setKey = await api("owner", "PUT", "/commissions/key", { key: "2580" });
+  check("Gerencia pone la clave", setKey.status === 200, setKey.data);
+  const wrong = await api("bar", "POST", "/commissions/mine", { key: "1111" });
+  check("Clave incorrecta no deja ver", wrong.status === 403, wrong.data);
+  const mine = await api("bar", "POST", "/commissions/mine", { key: "2580" });
   const cur = mine.data.cruises?.[0];
   check("Bartender ve el crucero en curso", mine.status === 200 && cur?.state === "en_curso" && cur.salesAll > 0, mine.data);
   check("…con el 10 % ÷ 1,21 de lo vendido", Math.abs(cur?.commission - Math.round((cur?.salesAll * 0.1 / 1.21) * 100) / 100) < 0.011, cur);
