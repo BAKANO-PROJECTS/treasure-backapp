@@ -248,8 +248,9 @@ export async function barSummary(kind: unknown, value: unknown) {
   const bar = sold(sales, "bar");
   const wetsuits = sold(sales, "wetsuit");
   const services = sold(sales, "servicio");
+  const souvenirs = sold(sales, "souvenir");
   const collected = sum(payments, (p) => p.total);
-  const consumed = round2(bar + wetsuits + services);
+  const consumed = round2(bar + wetsuits + services + souvenirs);
   const barSales = sales.filter((s) => s.line === "bar");
   const servedCost = sum(barSales, (s) => s.cost);
   const costMissing = barSales.some((s) => !s.costComplete);
@@ -518,7 +519,7 @@ export async function barSummary(kind: unknown, value: unknown) {
   }
   const teamMap = new Map<string, { id: string; name: string; bar: number; wetsuits: number }>();
   for (const s of sales) {
-    if (s.courtesy || s.line === "servicio") continue;
+    if (s.courtesy || s.line === "servicio" || s.line === "souvenir") continue;
     const row = teamMap.get(s.by) ?? { id: s.by, name: userName.get(s.by) ?? "Sin nombre", bar: 0, wetsuits: 0 };
     if (s.line === "bar") row.bar += s.amount;
     else row.wetsuits += s.amount;
@@ -707,6 +708,7 @@ export async function barSummary(kind: unknown, value: unknown) {
       bar,
       wetsuits,
       services,
+      souvenirs,
       consumed,
       collected,
       collectedPct: consumed > 0 ? Math.round((collected / consumed) * 100) : null,

@@ -5,9 +5,10 @@ import { Product } from "../models/product.model";
  * (especificación del Resumen, 24-nov-2026, «Datos que hay que corregir» 2).
  * - wetsuit: producto con precio por trayecto (legs).
  * - servicio: otro servicio (descorche…).
+ * - souvenir: camisetas, medias… (pedido de Gerencia, 7-dic-2026: sin 10 %).
  * - bar: todo lo demás.
  */
-export type SaleLine = "bar" | "wetsuit" | "servicio";
+export type SaleLine = "bar" | "wetsuit" | "servicio" | "souvenir";
 
 export interface ProductInfo {
   id: string;
@@ -20,7 +21,7 @@ export interface ProductInfo {
 }
 
 export async function productIndex(): Promise<Map<string, ProductInfo>> {
-  const products = await Product.find().select("name kind legs costPerUnit onboardStock active").lean();
+  const products = await Product.find().select("name kind category legs costPerUnit onboardStock active").lean();
   return new Map(
     products.map((p) => [
       p._id.toString(),
@@ -28,7 +29,7 @@ export async function productIndex(): Promise<Map<string, ProductInfo>> {
         id: p._id.toString(),
         name: p.name,
         kind: p.kind,
-        line: p.legs?.length ? "wetsuit" : p.kind === "servicio" ? "servicio" : "bar",
+        line: p.legs?.length ? "wetsuit" : p.category === "souvenir" ? "souvenir" : p.kind === "servicio" ? "servicio" : "bar",
         costPerUnit: p.costPerUnit ?? 0,
         onboardStock: p.onboardStock ?? 0,
         active: p.active !== false,

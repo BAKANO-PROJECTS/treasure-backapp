@@ -219,6 +219,16 @@ async function main() {
   check("Bartender ve el crucero en curso", mine.status === 200 && cur?.state === "en_curso" && cur.salesAll > 0, mine.data);
   check("…con el 10 % ÷ 1,21 de lo vendido", Math.abs(cur?.commission - Math.round((cur?.salesAll * 0.1 / 1.21) * 100) / 100) < 0.011, cur);
 
+  // ---- 6. Souvenirs (7-dic-2026): se venden en el bar, pero no suman al bar ni al 10 %
+  const shirt = await Product.create({
+    name: "Camiseta diseño", category: "souvenir", icon: "souvenir", kind: "fisico", sellable: true,
+    stockUnit: "unidad", containerSize: 1, containerLabel: "unidad", price: 27.99, active: true, createdBy: owner._id,
+  });
+  const souv = await api("bar", "POST", "/consumptions", { cruiseId, cabinNumber: 2, productId: shirt._id, idempotencyKey: "c-souv" });
+  check("Se vende un souvenir (sin stock)", souv.status === 201, souv.data.message);
+  const after = (await api("bar", "POST", "/commissions/mine", { key: "2580" })).data.cruises?.[0];
+  check("…no sube la venta del bar ni el 10 %", after?.salesAll === cur?.salesAll && after?.commission === cur?.commission, { antes: cur?.salesAll, despues: after?.salesAll });
+
   server.close();
   await mongoose.disconnect();
   await repl.stop();

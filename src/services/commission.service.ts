@@ -60,8 +60,8 @@ export async function commissionSummary() {
   for (const o of orders) {
     let bar = 0;
     for (const i of o.items) {
-      if (i.courtesy || products.get(i.product.toString())?.line === "wetsuit") continue;
-      if (products.get(i.product.toString())?.line === "servicio") continue;
+      // Solo bar: sin wetsuits, servicios ni souvenirs.
+      if (i.courtesy || (products.get(i.product.toString())?.line ?? "bar") !== "bar") continue;
       bar += liveUnits(i) * i.unitPrice;
     }
     if (!bar) continue;

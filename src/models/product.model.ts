@@ -16,6 +16,8 @@ export const PRODUCT_CATEGORIES = [
   "snack",
   "insumo",
   "servicio",
+  // Souvenirs: línea aparte, no cuentan en la venta del bar ni en el 10 % (7-dic-2026).
+  "souvenir",
   "otro",
 ] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];

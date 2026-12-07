@@ -62,7 +62,7 @@ async function barSales(cruiseIds: Types.ObjectId[], map: ProductMap) {
   for (const o of orders) {
     for (const i of o.items) {
       const p = map.get(i.product.toString());
-      if (i.courtesy || p?.legs?.length || p?.kind === "servicio") continue;
+      if (i.courtesy || p?.legs?.length || p?.kind === "servicio" || p?.category === "souvenir") continue;
       const units = liveUnits(i);
       if (units) rows.push({ cruise: o.cruise.toString(), day: keyOf(o.createdAt as Date), product: i.product.toString(), name: i.name, units, amount: units * i.unitPrice });
     }
